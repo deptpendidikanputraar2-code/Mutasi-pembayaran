@@ -2,28 +2,46 @@ name: Android Release
 
 on:
   push:
+    branches: [ main, master ]
     tags:
       - 'v*'
   workflow_dispatch:
     inputs:
-      create_github_release:
-        description: 'Buat GitHub Release otomatis (hanya berlaku jika dijalankan di tag)'
+      version_tag:
+        description: 'Nama tag rilis (contoh: v1.0.0). Kosongkan untuk penomoran otomatis.'
         required: false
-        type: boolean
-        default: false
+        type: string
+        default: ''
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
 
 jobs:
   release-build:
-    name: Build Signed Release APK & AAB
+    name: Build & Publish Release APK/AAB
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Determine release tag
+        id: release_meta
+        shell: bash
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          elif [ -n "${{ github.event.inputs.version_tag }}" ]; then
+            TAG="${{ github.event.inputs.version_tag }}"
+          else
+            TAG="v1.0.${{ github.run_number }}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -64,49 +82,78 @@ jobs:
       - name: Verify unit tests before release
         run: gradle :app:testDebugUnitTest --stacktrace
 
-      - name: Decode release upload keystore
+      - name: Prepare release signing keystore
+        id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::Secret KEYSTORE_BASE64 belum diatur di Settings -> Secrets and variables -> Actions."
-            exit 1
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+            echo "fallback=false" >> "$GITHUB_OUTPUT"
+            echo "note=Signed with configured repository upload keystore." >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Secrets KEYSTORE_BASE64/STORE_PASSWORD/KEY_PASSWORD belum diatur. Membuat keystore sementara agar APK rilis tetap bisa diinstal."
+            keytool -genkeypair -v \
+              -keystore my-upload-key.jks \
+              -storepass "orderpay-ci-release" \
+              -alias upload \
+              -keypass "orderpay-ci-release" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=OrderPay,OU=Mobile,O=OrderPay,L=Indonesia,ST=ID,C=ID"
+            echo "fallback=true" >> "$GITHUB_OUTPUT"
+            echo "note=Signed with auto-generated CI keystore (tambahkan KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD di GitHub Secrets untuk kunci produksi Play Store)." >> "$GITHUB_OUTPUT"
           fi
-          echo "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
 
       - name: Build Release APK & AAB
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          if [ "${{ steps.signing.outputs.fallback }}" = "true" ]; then
+            export STORE_PASSWORD="orderpay-ci-release"
+            export KEY_PASSWORD="orderpay-ci-release"
+          else
+            export STORE_PASSWORD="$SECRET_STORE_PASSWORD"
+            export KEY_PASSWORD="$SECRET_KEY_PASSWORD"
+          fi
           gradle :app:assembleRelease :app:bundleRelease --stacktrace
 
-      - name: Clean up sensitive keystore file
+      - name: Package named release artifacts
+        run: |
+          mkdir -p release-artifacts
+          TAG="${{ steps.release_meta.outputs.tag }}"
+          APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          AAB_SRC=$(find app/build/outputs/bundle/release -name "*.aab" | head -n 1)
+          cp "$APK_SRC" "release-artifacts/OrderPay-${TAG}-release.apk"
+          cp "$AAB_SRC" "release-artifacts/OrderPay-${TAG}-release.aab"
+
+      - name: Clean up sensitive keystore files
         if: always()
-        run: rm -f my-upload-key.jks
+        run: rm -f my-upload-key.jks debug.keystore
 
-      - name: Upload Release APK artifact
+      - name: Upload Release APK & AAB artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: OrderPay-release-apk
-          path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload Release AAB artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: OrderPay-release-aab
-          path: app/build/outputs/bundle/release/*.aab
+          name: OrderPay-${{ steps.release_meta.outputs.tag }}
+          path: release-artifacts/*
           if-no-files-found: error
           retention-days: 30
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          tag_name: ${{ steps.release_meta.outputs.tag }}
+          name: OrderPay ${{ steps.release_meta.outputs.tag }}
+          body: |
+            Build rilis otomatis untuk **OrderPay (${{ steps.release_meta.outputs.tag }})**.
+
+            - **File APK** (`OrderPay-${{ steps.release_meta.outputs.tag }}-release.apk`): siap diunduh dan diinstal langsung di perangkat Android.
+            - **File AAB** (`OrderPay-${{ steps.release_meta.outputs.tag }}-release.aab`): paket distribusi untuk Google Play Console.
+            - **Signing**: ${{ steps.signing.outputs.note }}
+          make_latest: true
           files: |
-            app/build/outputs/apk/release/*.apk
-            app/build/outputs/bundle/release/*.aab
+            release-artifacts/*.apk
+            release-artifacts/*.aab

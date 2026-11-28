@@ -1,10 +1,10 @@
 name: Android CI
 
 on:
-  push:
-    branches: [ main, master, develop ]
   pull_request:
     branches: [ main, master ]
+  push:
+    branches: [ develop ]
   workflow_dispatch:
 
 concurrency:
