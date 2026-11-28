@@ -1,0 +1,93 @@
+{
+  "entities": {
+    "Order": {
+      "title": "Order",
+      "description": "Hybrid Order-to-Pay record where namaPemesan is locked on creation while payment may arrive from a third-party bank account.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated admin/owner UID" },
+        "namaPemesan": { "type": "string", "description": "Locked orderer name (immutable after creation)" },
+        "idKelas": { "type": "string", "description": "Class or unit identifier" },
+        "namaItem": { "type": "string", "description": "Ordered item or uniform name" },
+        "ukuran": { "type": "string", "enum": ["S", "M", "L", "XL", "XXL"] },
+        "hargaDasar": { "type": "integer", "description": "Base price in IDR" },
+        "kodeUnik": { "type": "integer", "description": "3-digit unique transfer code (0 for Virtual Account)" },
+        "totalBayar": { "type": "integer", "description": "Exact payable amount (hargaDasar + kodeUnik)" },
+        "metodeBayar": { "type": "string", "enum": ["BANK_UNIQUE_CODE", "VIRTUAL_ACCOUNT"] },
+        "nomorVa": { "type": "string", "description": "Virtual Account number when metodeBayar is VIRTUAL_ACCOUNT" },
+        "bankTujuan": { "type": "string", "description": "Destination bank or payment gateway label" },
+        "waPembayar": { "type": "string", "description": "WhatsApp number of parent/guardian payer" },
+        "catatanOffline": { "type": "string", "description": "Optional offline admin note" },
+        "sumberOrder": { "type": "string", "enum": ["OFFLINE_ADMIN", "ONLINE_USER"] },
+        "diinputOleh": { "type": "string", "description": "Admin name or self-order marker" },
+        "status": { "type": "string", "enum": ["PENDING", "LUNAS"] },
+        "dibayarOlehRekening": { "type": "string", "description": "Audit field recording actual payer bank account name" },
+        "bankPengirim": { "type": "string", "description": "Sender bank or payment gateway provider" },
+        "deskripsiMutasi": { "type": "string", "description": "Bank transfer mutation note" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())" },
+        "paidAt": { "type": "string", "format": "date-time", "description": "Optional server timestamp set when settled to LUNAS" }
+      },
+      "required": [
+        "userId",
+        "namaPemesan",
+        "idKelas",
+        "namaItem",
+        "ukuran",
+        "hargaDasar",
+        "kodeUnik",
+        "totalBayar",
+        "metodeBayar",
+        "nomorVa",
+        "bankTujuan",
+        "waPembayar",
+        "catatanOffline",
+        "sumberOrder",
+        "diinputOleh",
+        "status",
+        "dibayarOlehRekening",
+        "bankPengirim",
+        "deskripsiMutasi",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WebhookLog": {
+      "title": "WebhookLog",
+      "description": "Immutable API and payment webhook execution audit log.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated admin/owner UID" },
+        "endpoint": { "type": "string", "description": "API or webhook route path" },
+        "httpStatus": { "type": "integer", "description": "HTTP response status code" },
+        "matchedOrderId": { "type": "string", "description": "Matched Order ID or dash" },
+        "matchedPemesan": { "type": "string", "description": "Matched orderer name" },
+        "senderName": { "type": "string", "description": "Sender account or actor name" },
+        "requestJson": { "type": "string", "description": "Formatted JSON request payload" },
+        "responseJson": { "type": "string", "description": "Formatted JSON response payload" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())" }
+      },
+      "required": [
+        "userId",
+        "endpoint",
+        "httpStatus",
+        "matchedOrderId",
+        "matchedPemesan",
+        "senderName",
+        "requestJson",
+        "responseJson",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Per-user Hybrid Order-to-Pay order records."
+    },
+    "/users/{userId}/webhook_logs/{logId}": {
+      "schema": { "$ref": "#/entities/WebhookLog" },
+      "description": "Per-user immutable API & webhook simulation audit logs."
+    }
+  }
+}

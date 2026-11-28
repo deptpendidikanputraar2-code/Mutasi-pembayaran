@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">OrderPay</string>
+    <string name="app_subtitle">Hybrid Order-to-Pay</string>
+    <string name="tab_input_offline">Input Order</string>
+    <string name="tab_database">Monitoring</string>
+    <string name="tab_webhook">Webhook Sim</string>
+    <string name="action_api_code">API &amp; GAS</string>
+    <string name="action_close">Tutup</string>
+    <string name="action_copy">Salin</string>
+    <string name="action_send_whatsapp">Kirim Tagihan ke WhatsApp</string>
+    <string name="action_copy_invoice_text">Salin Teks Tagihan</string>
+    <string name="action_test_webhook">Uji di Simulator Webhook</string>
+    <string name="action_save_order">Simpan &amp; Buat Tagihan</string>
+    <string name="cd_banner_illustration">Ilustrasi sistem Hybrid Order-to-Pay</string>
+    <string name="cd_api_spec_button">Buka spesifikasi API dan kode backend</string>
+    <string name="cd_copy_order_id">Salin Order ID</string>
+    <string name="cd_copy_amount">Salin nominal transfer</string>
+    <string name="cd_copy_va">Salin nomor Virtual Account</string>
+    <string name="cd_clear_search">Hapus pencarian</string>
+    <string name="cd_dismiss_toast">Tutup notifikasi</string>
+    <string name="cd_delete_order">Hapus pesanan</string>
+    <string name="cd_invoice_receipt">Buka kartu tagihan digital</string>
+    <string name="cd_sign_out">Keluar dari akun Google</string>
+    <string name="cd_biometric_lock">Kunci sesi atau ganti peran dengan biometrik</string>
+    <string name="cd_biometric_icon">Ikon autentikasi sidik jari atau wajah</string>
+</resources>

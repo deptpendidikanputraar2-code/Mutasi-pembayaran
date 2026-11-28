@@ -1,0 +1,128 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidOrder(data) {
+      return data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+             data.namaPemesan is string && data.namaPemesan.size() >= 1 && data.namaPemesan.size() <= 120 &&
+             data.idKelas is string && data.idKelas.size() <= 80 &&
+             data.namaItem is string && data.namaItem.size() >= 1 && data.namaItem.size() <= 120 &&
+             data.ukuran is string && data.ukuran in ['S', 'M', 'L', 'XL', 'XXL'] &&
+             data.hargaDasar is int && data.hargaDasar >= 1 && data.hargaDasar <= 1000000000 &&
+             data.kodeUnik is int && data.kodeUnik >= 0 && data.kodeUnik <= 999 &&
+             data.totalBayar is int && data.totalBayar >= 1 && data.totalBayar <= 1000000999 &&
+             data.metodeBayar is string && data.metodeBayar in ['BANK_UNIQUE_CODE', 'VIRTUAL_ACCOUNT'] &&
+             data.nomorVa is string && data.nomorVa.size() <= 40 &&
+             data.bankTujuan is string && data.bankTujuan.size() <= 120 &&
+             data.waPembayar is string && data.waPembayar.size() <= 30 &&
+             data.catatanOffline is string && data.catatanOffline.size() <= 400 &&
+             data.sumberOrder is string && data.sumberOrder in ['OFFLINE_ADMIN', 'ONLINE_USER'] &&
+             data.diinputOleh is string && data.diinputOleh.size() >= 1 && data.diinputOleh.size() <= 100 &&
+             data.status is string && data.status in ['PENDING', 'LUNAS'] &&
+             data.dibayarOlehRekening is string && data.dibayarOlehRekening.size() <= 120 &&
+             data.bankPengirim is string && data.bankPengirim.size() <= 60 &&
+             data.deskripsiMutasi is string && data.deskripsiMutasi.size() <= 240 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time &&
+             (!('paidAt' in data) || (data.paidAt is timestamp && data.paidAt <= request.time));
+    }
+
+    function isValidWebhookLog(data) {
+      return data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+             data.endpoint is string && data.endpoint.size() >= 1 && data.endpoint.size() <= 120 &&
+             data.httpStatus is int && data.httpStatus >= 100 && data.httpStatus <= 599 &&
+             data.matchedOrderId is string && data.matchedOrderId.size() <= 128 &&
+             data.matchedPemesan is string && data.matchedPemesan.size() <= 120 &&
+             data.senderName is string && data.senderName.size() <= 120 &&
+             data.requestJson is string && data.requestJson.size() >= 1 && data.requestJson.size() <= 4000 &&
+             data.responseJson is string && data.responseJson.size() >= 1 && data.responseJson.size() <= 4000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /users/{userId}/orders/{orderId} {
+      allow get: if isOwner(userId) && isValidId(orderId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(orderId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'namaPemesan', 'idKelas', 'namaItem', 'ukuran',
+                         'hargaDasar', 'kodeUnik', 'totalBayar', 'metodeBayar', 'nomorVa',
+                         'bankTujuan', 'waPembayar', 'catatanOffline', 'sumberOrder', 'diinputOleh',
+                         'status', 'dibayarOlehRekening', 'bankPengirim', 'deskripsiMutasi',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'namaPemesan', 'idKelas', 'namaItem', 'ukuran',
+                         'hargaDasar', 'kodeUnik', 'totalBayar', 'metodeBayar', 'nomorVa',
+                         'bankTujuan', 'waPembayar', 'catatanOffline', 'sumberOrder', 'diinputOleh',
+                         'status', 'dibayarOlehRekening', 'bankPengirim', 'deskripsiMutasi',
+                         'createdAt', 'updatedAt', 'paidAt'
+                       ]) &&
+                       isValidOrder(incoming());
+
+      // Action-based settlement update: PENDING -> LUNAS only, namaPemesan & createdAt strictly immutable
+      allow update: if isOwner(userId) &&
+                       isValidId(orderId) &&
+                       isValidOrder(incoming()) &&
+                       existing().status == 'PENDING' &&
+                       incoming().status == 'LUNAS' &&
+                       incoming().userId == existing().userId &&
+                       incoming().namaPemesan == existing().namaPemesan &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().dibayarOlehRekening.size() >= 1 &&
+                       ('paidAt' in incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'status', 'dibayarOlehRekening', 'bankPengirim',
+                         'deskripsiMutasi', 'paidAt', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(orderId);
+    }
+
+    match /users/{userId}/webhook_logs/{logId} {
+      allow get: if isOwner(userId) && isValidId(logId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(logId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'endpoint', 'httpStatus', 'matchedOrderId',
+                         'matchedPemesan', 'senderName', 'requestJson', 'responseJson', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'endpoint', 'httpStatus', 'matchedOrderId',
+                         'matchedPemesan', 'senderName', 'requestJson', 'responseJson', 'createdAt'
+                       ]) &&
+                       isValidWebhookLog(incoming());
+
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(logId);
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "OrderPay",
+  "description": "Sistem pemesanan barang & seragam Hybrid Order-to-Pay (Input Offline oleh Admin, Bayar Online oleh Pengirim Dana) dengan Invoice WhatsApp 1-Klik, Monitoring Real-Time, dan Simulator Webhook Mutasi Bank.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
